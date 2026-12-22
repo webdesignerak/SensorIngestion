@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="SensorIngestion.Api/SensorIngestion.Api.csproj" />
+  <Project Path="SensorIngestion.Application/SensorIngestion.Application.csproj" />
+  <Project Path="SensorIngestion.Domain/SensorIngestion.Domain.csproj" />
+  <Project Path="SensorIngestion.Infrastructure/SensorIngestion.Infrastructure.csproj" />
+  <Project Path="SensorIngestion.Tests/SensorIngestion.Tests.csproj" />
+</Solution>
