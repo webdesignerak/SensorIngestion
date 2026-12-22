@@ -20,11 +20,16 @@
   <ItemGroup>
     <ProjectReference Include="..\SensorIngestion.Application\SensorIngestion.Application.csproj" />
     <ProjectReference Include="..\SensorIngestion.Domain\SensorIngestion.Domain.csproj" />
-    <ProjectReference Include="..\SensorIngestion.Infrastructure\SensorIngestion.Infrastructure.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Folder Include="Ingestion\" />
+    <Folder Include="Alerting\" />
+    <Folder Include="Aggregation\" />
   </ItemGroup>
 
 </Project>
