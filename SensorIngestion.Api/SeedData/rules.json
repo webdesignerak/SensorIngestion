@@ -1,3 +1,58 @@
-{
-
-}
+[
+  {
+    "id": "pump01-temperature-warning",
+    "name": "PUMP-01 Sustained High Temperature Warning",
+    "deviceId": "PUMP-01",
+    "metric": "temperature",
+    "operator": "SustainedAbove",
+    "threshold": 69,
+    "durationSeconds": 30,
+    "enabled": true
+  },
+  {
+    "id": "pump01-overheating-critical",
+    "name": "PUMP-01 Overheating Sustained",
+    "deviceId": "PUMP-01",
+    "metric": "temperature",
+    "operator": "SustainedAbove",
+    "threshold": 80,
+    "durationSeconds": 30,
+    "enabled": true
+  },
+  {
+    "id": "pump02-high-pressure",
+    "name": "PUMP-02 High Pressure",
+    "deviceId": "PUMP-02",
+    "metric": "pressure",
+    "operator": "GreaterThan",
+    "threshold": 10.5,
+    "enabled": true
+  },
+  {
+    "id": "comp01-high-vibration",
+    "name": "COMP-01 High Vibration",
+    "deviceId": "COMP-01",
+    "metric": "vibration",
+    "operator": "GreaterThan",
+    "threshold": 5,
+    "enabled": true
+  },
+  {
+    "id": "fan03-temperature-extreme",
+    "name": "FAN-03 Extreme Temperature",
+    "deviceId": "FAN-03",
+    "metric": "temperature",
+    "operator": "GreaterThan",
+    "threshold": 100,
+    "enabled": true
+  },
+  {
+    "id": "fan03-vibration-sensor-anomaly",
+    "name": "FAN-03 Vibration Sensor Anomaly",
+    "deviceId": "FAN-03",
+    "metric": "vibration",
+    "operator": "LessThan",
+    "threshold": -100,
+    "enabled": true
+  }
+]

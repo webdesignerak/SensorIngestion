@@ -1,4 +1,6 @@
+using SensorIngestion.Api.HostedServices;
 using SensorIngestion.Application.Ingestion;
+using SensorIngestion.Application.Processing;
 using SensorIngestion.Application.Rules;
 using SensorIngestion.Application.Rules.Operators;
 using SensorIngestion.Domain.Rules;
@@ -6,8 +8,11 @@ using SensorIngestion.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.Services.AddControllers();
+
 // Add services to the container.
 
+// Rule Operators
 builder.Services.AddSingleton<IRuleOperator, GreaterThanOperator>();
 builder.Services.AddSingleton<IRuleOperator, GreaterThanOrEqualOperator>();
 builder.Services.AddSingleton<IRuleOperator, LessThanOperator>();
@@ -19,15 +24,20 @@ builder.Services.AddSingleton<IRuleOperator, SustainedAboveOperator>();
 builder.Services.AddSingleton<RuleOperatorRegistry>();
 builder.Services.AddSingleton<RuleEngine>();
 
+// Ingestion
 builder.Services.AddSingleton<SensorReadingParser>();
 builder.Services.AddScoped<ReadingIngestionService>();
 
-builder.Services.AddControllers();
+// Processing
+builder.Services.AddScoped<SensorProcessingService>();
 
 builder.Services.AddInfrastructure(builder.Configuration);
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
+
+// Initial processing
+builder.Services.AddHostedService<InitialProcessingHostedService>();
 
 var app = builder.Build();
 
