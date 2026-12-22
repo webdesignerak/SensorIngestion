@@ -1,3 +1,4 @@
+using SensorIngestion.Application.Ingestion;
 using SensorIngestion.Application.Rules;
 using SensorIngestion.Application.Rules.Operators;
 using SensorIngestion.Domain.Rules;
@@ -17,6 +18,9 @@ builder.Services.AddSingleton<IRuleOperator, SustainedAboveOperator>();
 
 builder.Services.AddSingleton<RuleOperatorRegistry>();
 builder.Services.AddSingleton<RuleEngine>();
+
+builder.Services.AddSingleton<SensorReadingParser>();
+builder.Services.AddScoped<ReadingIngestionService>();
 
 builder.Services.AddControllers();
 

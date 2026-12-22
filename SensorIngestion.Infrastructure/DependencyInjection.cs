@@ -2,6 +2,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using SensorIngestion.Application.Abstractions;
+using SensorIngestion.Infrastructure.Files;
 using SensorIngestion.Infrastructure.Persistence;
 using SensorIngestion.Infrastructure.Persistence.Repositories;
 
@@ -28,6 +29,14 @@ public static class DependencyInjection
         services.AddScoped<
             IProcessingResultRepository,
             ProcessingResultRepository>();
+
+        services.AddScoped<
+            IReadingLineReader,
+            JsonLinesReadingReader>();
+
+        services.AddScoped<
+            IRuleDefinitionReader,
+            JsonRuleDefinitionReader>();
 
         return services;
     }
