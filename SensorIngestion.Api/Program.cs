@@ -1,4 +1,5 @@
 using SensorIngestion.Api.HostedServices;
+using SensorIngestion.Application.Aggregation;
 using SensorIngestion.Application.Ingestion;
 using SensorIngestion.Application.Processing;
 using SensorIngestion.Application.Rules;
@@ -30,6 +31,9 @@ builder.Services.AddScoped<ReadingIngestionService>();
 
 // Processing
 builder.Services.AddScoped<SensorProcessingService>();
+
+// Aggregation
+builder.Services.AddScoped<ReadingAggregationService>();
 
 builder.Services.AddInfrastructure(builder.Configuration);
 

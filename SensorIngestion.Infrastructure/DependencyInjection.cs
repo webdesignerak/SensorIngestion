@@ -38,6 +38,10 @@ public static class DependencyInjection
             IRuleDefinitionReader,
             JsonRuleDefinitionReader>();
 
+        services.AddScoped<
+            IReadingAggregationRepository,
+            ReadingAggregationRepository>();
+
         return services;
     }
 }
