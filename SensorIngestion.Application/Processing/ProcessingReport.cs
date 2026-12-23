@@ -1,4 +1,4 @@
-﻿using SensorIngestion.Application.Ingestion;
+using SensorIngestion.Application.Ingestion;
 
 namespace SensorIngestion.Application.Processing;
 
@@ -11,6 +11,8 @@ public sealed class ProcessingReport
     public int UniqueReadingsProcessed { get; init; }
 
     public int StoredReadings { get; init; }
+
+    public int NewReadingsInserted { get; init; }
 
     public int DuplicatesRemoved { get; init; }
 

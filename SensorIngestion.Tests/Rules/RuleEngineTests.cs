@@ -1,4 +1,4 @@
-﻿using SensorIngestion.Application.Rules;
+using SensorIngestion.Application.Rules;
 using SensorIngestion.Application.Rules.Operators;
 using SensorIngestion.Domain.Entities;
 using SensorIngestion.Domain.Rules;
@@ -173,6 +173,10 @@ public sealed class RuleEngineTests
 
         Assert.Equal(1, result.Classifications.Count(
             x => x.IsAcceptable));
+
+        // SustainedAbove must persist a violation for each high reading
+        // in the confirmed episode.
+        Assert.Equal(2, result.Violations.Count);
     }
 
     [Fact]
@@ -199,6 +203,7 @@ public sealed class RuleEngineTests
             BaseTime.AddMinutes(1));
 
         Assert.Empty(result.Alerts);
+        Assert.Empty(result.Violations);
 
         Assert.All(
             result.Classifications,
@@ -276,6 +281,8 @@ public sealed class RuleEngineTests
         Assert.Equal(
             4,
             result.Classifications.Count(x => !x.IsAcceptable));
+
+        Assert.Equal(4, result.Violations.Count);
     }
 
     [Fact]

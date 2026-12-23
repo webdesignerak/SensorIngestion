@@ -1,0 +1,706 @@
+﻿
+========== F:\projects\web\asp.net core\i4twins\source\SensorIngestion\SensorIngestion.Tests\UnitTest1.cs ==========
+
+using SensorIngestion.Domain.Rules;
+
+namespace SensorIngestion.Tests
+{
+    public class UnitTest1
+    {
+        [Fact]
+        public void GreaterThan_WhenValueExceedsThreshold_ReturnsViolation()
+        {
+            var rule = new RuleDefinition
+            {
+                Id = "temperature-high",
+                Name = "High Temperature",
+                Enabled = true,
+                Metric = "temperature",
+                DeviceId = "PUMP-01",
+                Operator = "GreaterThan",
+                Parameters = new Dictionary<string, decimal>
+                {
+                    ["threshold"] = 80
+                }
+            };
+
+            // در ادامه تست، RuleEngine را اجرا و نتیجه را بررسی می‌کنیم.
+        }
+    }
+}
+
+========== F:\projects\web\asp.net core\i4twins\source\SensorIngestion\SensorIngestion.Tests\Aggregation\ReadingAggregationServiceTests.cs ==========
+
+using SensorIngestion.Application.Abstractions;
+using SensorIngestion.Application.Aggregation;
+using SensorIngestion.Application.Models;
+using Xunit;
+
+namespace SensorIngestion.Tests.Aggregation;
+
+public sealed class ReadingAggregationServiceTests
+{
+    private static readonly DateTimeOffset From =
+        new(2025, 6, 1, 8, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public async Task GetAsync_ShouldAggregateValuesIntoTimeBuckets()
+    {
+        var samples = new[]
+        {
+            new AcceptedReadingSample(From, 10m),
+            new AcceptedReadingSample(From.AddSeconds(5), 20m),
+            new AcceptedReadingSample(From.AddSeconds(9), 30m),
+            new AcceptedReadingSample(From.AddSeconds(10), 40m),
+            new AcceptedReadingSample(From.AddSeconds(20), 50m)
+        };
+
+        var repository = new FakeAggregationRepository(samples);
+
+        var service = new ReadingAggregationService(repository);
+
+        var result = await service.GetAsync(
+            new ReadingAggregationQuery(
+                "PUMP-01",
+                "temperature",
+                From,
+                From.AddSeconds(25),
+                10),
+            CancellationToken.None);
+
+        Assert.Equal(3, result.Count);
+
+        // First bucket: [0, 10)
+        Assert.Equal(From, result[0].BucketStartUtc);
+        Assert.Equal(3, result[0].Count);
+        Assert.Equal(20m, result[0].Average);
+        Assert.Equal(10m, result[0].Min);
+        Assert.Equal(30m, result[0].Max);
+
+        // Second bucket: [10, 20)
+        Assert.Equal(From.AddSeconds(10), result[1].BucketStartUtc);
+        Assert.Equal(1, result[1].Count);
+        Assert.Equal(40m, result[1].Average);
+
+        // Third bucket: [20, 25)
+        Assert.Equal(From.AddSeconds(20), result[2].BucketStartUtc);
+        Assert.Equal(1, result[2].Count);
+        Assert.Equal(50m, result[2].Average);
+    }
+
+    [Fact]
+    public async Task GetAsync_ShouldReturnEmptyList_WhenNoAcceptableReadingsExist()
+    {
+        var repository = new FakeAggregationRepository(
+            Array.Empty<AcceptedReadingSample>());
+
+        var service = new ReadingAggregationService(repository);
+
+        var result = await service.GetAsync(
+            new ReadingAggregationQuery(
+                "PUMP-01",
+                "temperature",
+                From,
+                From.AddMinutes(1),
+                10),
+            CancellationToken.None);
+
+        Assert.Empty(result);
+    }
+
+    [Fact]
+    public async Task GetAsync_ShouldRejectInvalidBucketSize()
+    {
+        var repository = new FakeAggregationRepository(
+            Array.Empty<AcceptedReadingSample>());
+
+        var service = new ReadingAggregationService(repository);
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            service.GetAsync(
+                new ReadingAggregationQuery(
+                    "PUMP-01",
+                    "temperature",
+                    From,
+                    From.AddMinutes(1),
+                    0),
+                CancellationToken.None));
+    }
+
+    private sealed class FakeAggregationRepository(
+        IReadOnlyList<AcceptedReadingSample> samples)
+        : IReadingAggregationRepository
+    {
+        public Task<IReadOnlyList<AcceptedReadingSample>>
+            GetAcceptableReadingsAsync(
+                string deviceId,
+                string metric,
+                DateTimeOffset fromUtc,
+                DateTimeOffset toUtc,
+                CancellationToken cancellationToken)
+        {
+            return Task.FromResult(samples);
+        }
+    }
+}
+
+========== F:\projects\web\asp.net core\i4twins\source\SensorIngestion\SensorIngestion.Tests\Alerting\SustainedAboveAlertTests.cs ==========
+
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+namespace SensorIngestion.Tests.Alerting
+{
+    internal class SustainedAboveAlertTests
+    {
+    }
+}
+
+========== F:\projects\web\asp.net core\i4twins\source\SensorIngestion\SensorIngestion.Tests\Ingestion\ReadingIngestionServiceTests.cs ==========
+
+using System.Runtime.CompilerServices;
+using SensorIngestion.Application.Abstractions;
+using SensorIngestion.Application.Ingestion;
+using SensorIngestion.Application.Models;
+using Xunit;
+
+namespace SensorIngestion.Tests.Ingestion;
+
+public sealed class ReadingIngestionServiceTests
+{
+    [Fact]
+    public async Task IngestAsync_ShouldRejectInvalidAndKeepFirstDuplicate()
+    {
+        var lines = new[]
+        {
+            new ReadingInputLine(1,
+                """
+                {"deviceId":"PUMP-01","metric":"temperature","ts":"2025-06-01T08:00:00Z","value":81,"seq":1}
+                """),
+
+            // Same key, different value: First Wins.
+            new ReadingInputLine(2,
+                """
+                {"deviceId":"PUMP-01","metric":"temperature","ts":"2025-06-01T08:00:00Z","value":95,"seq":1}
+                """),
+
+            new ReadingInputLine(3, "{ invalid json"),
+
+            // Timestamp without timezone.
+            new ReadingInputLine(4,
+                """
+                {"deviceId":"PUMP-01","metric":"temperature","ts":"2025-06-01T08:00:05","value":70,"seq":2}
+                """)
+        };
+
+        var reader = new FakeReadingLineReader(lines);
+
+        var service = new ReadingIngestionService(
+            reader,
+            new SensorReadingParser());
+
+        var result = await service.IngestAsync(
+            "test.jsonl",
+            CancellationToken.None);
+
+        Assert.Equal(4, result.TotalLinesRead);
+        Assert.Equal(2, result.ParsedReadings);
+        Assert.Equal(1, result.DuplicateReadings);
+        Assert.Equal(2, result.InvalidRecordsCount);
+
+        var reading = Assert.Single(result.Readings);
+
+        Assert.Equal(81m, reading.Value);
+    }
+
+    private sealed class FakeReadingLineReader(
+        IReadOnlyList<ReadingInputLine> lines)
+        : IReadingLineReader
+    {
+        public async IAsyncEnumerable<ReadingInputLine> ReadAsync(
+            string filePath,
+            [EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            foreach (var line in lines)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                yield return line;
+
+                await Task.Yield();
+            }
+        }
+    }
+}
+
+========== F:\projects\web\asp.net core\i4twins\source\SensorIngestion\SensorIngestion.Tests\Persistence\ProcessingResultRepositoryTests.cs ==========
+
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using SensorIngestion.Application.Models;
+using SensorIngestion.Application.Rules;
+using SensorIngestion.Domain.Entities;
+using SensorIngestion.Domain.Rules;
+using SensorIngestion.Domain.ValueObjects;
+using SensorIngestion.Infrastructure.Persistence;
+using SensorIngestion.Infrastructure.Persistence.Repositories;
+using Xunit;
+
+namespace SensorIngestion.Tests.Persistence;
+
+public sealed class ProcessingResultRepositoryTests
+{
+    [Fact]
+    public async Task SaveAsync_ShouldNotInsertDuplicates_WhenExecutedTwice()
+    {
+        var connectionString =
+            Environment.GetEnvironmentVariable(
+                "SENSOR_INGESTION_TEST_CONNECTION");
+
+        Assert.False(
+            string.IsNullOrWhiteSpace(connectionString),
+            "Set SENSOR_INGESTION_TEST_CONNECTION before running integration tests.");
+
+        var connectionBuilder =
+            new SqlConnectionStringBuilder(connectionString)
+            {
+                InitialCatalog = "SensorIngestion_IntegrationTests",
+                TrustServerCertificate = true
+            };
+
+        var options = new DbContextOptionsBuilder<SensorIngestionDbContext>()
+            .UseSqlServer(connectionBuilder.ConnectionString)
+            .Options;
+
+        await using var db = new SensorIngestionDbContext(options);
+
+        // Only the dedicated integration-test database is affected.
+        await db.Database.EnsureDeletedAsync();
+
+        try
+        {
+            await db.Database.EnsureCreatedAsync();
+
+            var timestamp = new DateTimeOffset(
+                2025, 6, 1, 8, 0, 0, TimeSpan.Zero);
+
+            var readings = new List<SensorReading>
+            {
+                new("PUMP-01", "temperature", timestamp, 90m, 1),
+                new("PUMP-01", "temperature", timestamp.AddSeconds(10), 85m, 2)
+            };
+
+            var firstKey = GetKey(readings[0]);
+            var secondKey = GetKey(readings[1]);
+
+            var violation = new ReadingRuleViolationResult(
+                firstKey,
+                "temperature-high",
+                "High Temperature",
+                "GreaterThan",
+                90m,
+                "Temperature exceeded the allowed threshold.");
+
+            var alert = new SensorAlert(
+                "overheating",
+                "Overheating Sustained",
+                "PUMP-01",
+                "temperature",
+                timestamp,
+                timestamp.AddSeconds(30),
+                95m,
+                timestamp.AddMinutes(1));
+
+            var evaluation = new RuleEngineResult
+            {
+                Classifications =
+                [
+                    new ReadingClassificationResult(firstKey, false),
+                    new ReadingClassificationResult(secondKey, true)
+                ],
+                Violations = [violation],
+                Alerts = [alert],
+                RuleEvaluationsPerformed = 2
+            };
+
+            var batch = new ProcessingPersistenceBatch(
+                readings,
+                evaluation);
+
+            var repository = new ProcessingResultRepository(db);
+
+            // First execution.
+            var firstSave = await repository.SaveAsync(
+                batch,
+                CancellationToken.None);
+
+            Assert.Equal(2, firstSave.ReadingsInserted);
+            Assert.Equal(2, firstSave.EvaluationsInserted);
+            Assert.Equal(1, firstSave.ViolationsInserted);
+            Assert.Equal(1, firstSave.AlertsInserted);
+
+            // Second execution with exactly the same input.
+            var secondSave = await repository.SaveAsync(
+                batch,
+                CancellationToken.None);
+
+            Assert.Equal(0, secondSave.ReadingsInserted);
+            Assert.Equal(0, secondSave.EvaluationsInserted);
+            Assert.Equal(0, secondSave.ViolationsInserted);
+            Assert.Equal(0, secondSave.AlertsInserted);
+
+            // Verify actual database contents.
+            Assert.Equal(
+                2,
+                await db.SensorReadings.CountAsync());
+
+            Assert.Equal(
+                2,
+                await db.ReadingEvaluations.CountAsync());
+
+            Assert.Equal(
+                1,
+                await db.RuleViolations.CountAsync());
+
+            Assert.Equal(
+                1,
+                await db.SensorAlerts.CountAsync());
+        }
+        finally
+        {
+            await db.Database.EnsureDeletedAsync();
+        }
+    }
+
+    private static SensorReadingKey GetKey(SensorReading reading)
+    {
+        return new SensorReadingKey(
+            reading.DeviceId,
+            reading.Metric,
+            reading.TimestampUtc,
+            reading.Sequence);
+    }
+}
+
+========== F:\projects\web\asp.net core\i4twins\source\SensorIngestion\SensorIngestion.Tests\Rules\RuleEngineTests.cs ==========
+
+using SensorIngestion.Application.Rules;
+using SensorIngestion.Application.Rules.Operators;
+using SensorIngestion.Domain.Entities;
+using SensorIngestion.Domain.Rules;
+using SensorIngestion.Domain.ValueObjects;
+using Xunit;
+
+namespace SensorIngestion.Tests.Rules;
+
+public sealed class RuleEngineTests
+{
+    private static readonly DateTimeOffset BaseTime =
+        new(2025, 6, 1, 8, 0, 0, TimeSpan.Zero);
+
+    private static RuleEngine CreateEngine()
+    {
+        IRuleOperator[] operators =
+        [
+            new GreaterThanOperator(),
+            new GreaterThanOrEqualOperator(),
+            new LessThanOperator(),
+            new LessThanOrEqualOperator(),
+            new EqualOperator(),
+            new BetweenOperator(),
+            new SustainedAboveOperator()
+        ];
+
+        return new RuleEngine(
+            new RuleOperatorRegistry(operators));
+    }
+
+    private static SensorReading CreateReading(
+        int seconds,
+        decimal value,
+        int sequence)
+    {
+        return new SensorReading(
+            "PUMP-01",
+            "temperature",
+            BaseTime.AddSeconds(seconds),
+            value,
+            sequence);
+    }
+
+    private static RuleDefinition CreateRule(
+        string operatorName,
+        Dictionary<string, decimal> parameters)
+    {
+        return new RuleDefinition
+        {
+            Id = "test-rule",
+            Name = "Test Rule",
+            Enabled = true,
+            Metric = "temperature",
+            DeviceId = "PUMP-01",
+            Operator = operatorName,
+            Parameters = parameters
+        };
+    }
+
+    private static SensorReadingKey GetKey(SensorReading reading)
+    {
+        return new SensorReadingKey(
+            reading.DeviceId,
+            reading.Metric,
+            reading.TimestampUtc,
+            reading.Sequence);
+    }
+
+    [Theory]
+    [InlineData("GreaterThan", 80, 81, true)]
+    [InlineData("GreaterThan", 80, 80, false)]
+    [InlineData("GreaterThanOrEqual", 80, 80, true)]
+    [InlineData("LessThan", 80, 79, true)]
+    [InlineData("LessThanOrEqual", 80, 80, true)]
+    [InlineData("Equal", 80, 80, true)]
+    [InlineData("Equal", 80, 81, false)]
+    public void ThresholdOperators_ShouldEvaluateCorrectly(
+        string operatorName,
+        double threshold,
+        double value,
+        bool expectedViolation)
+    {
+        var rule = CreateRule(
+            operatorName,
+            new Dictionary<string, decimal>
+            {
+                ["threshold"] = (decimal)threshold
+            });
+
+        var reading = CreateReading(
+            0,
+            (decimal)value,
+            1);
+
+        var result = CreateEngine().Evaluate(
+            [reading],
+            [rule],
+            BaseTime);
+
+        Assert.Single(result.Classifications);
+
+        Assert.Equal(
+            !expectedViolation,
+            result.Classifications[0].IsAcceptable);
+
+        Assert.Equal(
+            expectedViolation ? 1 : 0,
+            result.Violations.Count);
+    }
+
+    [Theory]
+    [InlineData(9, false)]
+    [InlineData(10, true)]
+    [InlineData(15, true)]
+    [InlineData(21, false)]
+    public void BetweenOperator_ShouldIncludeBoundaries(
+        int value,
+        bool expectedViolation)
+    {
+        var rule = CreateRule(
+            "Between",
+            new Dictionary<string, decimal>
+            {
+                ["minValue"] = 10,
+                ["maxValue"] = 20
+            });
+
+        var reading = CreateReading(0, value, 1);
+
+        var result = CreateEngine().Evaluate(
+            [reading],
+            [rule],
+            BaseTime);
+
+        Assert.Equal(
+            expectedViolation,
+            !result.Classifications[0].IsAcceptable);
+    }
+
+    [Fact]
+    public void SustainedAbove_ShouldDetectEpisodeWithOutOfOrderReadings()
+    {
+        var rule = CreateRule(
+            "SustainedAbove",
+            new Dictionary<string, decimal>
+            {
+                ["threshold"] = 80,
+                ["durationSeconds"] = 30
+            });
+
+        // Deliberately unordered.
+        var readings = new[]
+        {
+            CreateReading(20, 85, 2),
+            CreateReading(0, 82, 1),
+            CreateReading(30, 80, 3)
+        };
+
+        var result = CreateEngine().Evaluate(
+            readings,
+            [rule],
+            BaseTime.AddMinutes(1));
+
+        var alert = Assert.Single(result.Alerts);
+
+        Assert.Equal(BaseTime, alert.StartTsUtc);
+        Assert.Equal(BaseTime.AddSeconds(30), alert.EndTsUtc);
+        Assert.Equal(85, alert.PeakValue);
+
+        Assert.Equal(2, result.Classifications.Count(
+            x => !x.IsAcceptable));
+
+        Assert.Equal(1, result.Classifications.Count(
+            x => x.IsAcceptable));
+    }
+
+    [Fact]
+    public void SustainedAbove_ShouldNotAlert_WhenDurationIsNotReached()
+    {
+        var rule = CreateRule(
+            "SustainedAbove",
+            new Dictionary<string, decimal>
+            {
+                ["threshold"] = 80,
+                ["durationSeconds"] = 30
+            });
+
+        var readings = new[]
+        {
+            CreateReading(0, 85, 1),
+            CreateReading(20, 90, 2),
+            CreateReading(29, 75, 3)
+        };
+
+        var result = CreateEngine().Evaluate(
+            readings,
+            [rule],
+            BaseTime.AddMinutes(1));
+
+        Assert.Empty(result.Alerts);
+
+        Assert.All(
+            result.Classifications,
+            x => Assert.True(x.IsAcceptable));
+    }
+
+    [Fact]
+    public void SustainedAbove_ShouldCloseOpenEpisodeAtLastObservedTime()
+    {
+        var rule = CreateRule(
+            "SustainedAbove",
+            new Dictionary<string, decimal>
+            {
+                ["threshold"] = 80,
+                ["durationSeconds"] = 30
+            });
+
+        var readings = new[]
+        {
+            CreateReading(0, 85, 1),
+            CreateReading(20, 90, 2),
+            CreateReading(35, 92, 3)
+        };
+
+        var result = CreateEngine().Evaluate(
+            readings,
+            [rule],
+            BaseTime.AddMinutes(1));
+
+        var alert = Assert.Single(result.Alerts);
+
+        Assert.Equal(BaseTime, alert.StartTsUtc);
+        Assert.Equal(BaseTime.AddSeconds(35), alert.EndTsUtc);
+        Assert.Equal(92, alert.PeakValue);
+
+        Assert.All(
+            result.Classifications,
+            x => Assert.False(x.IsAcceptable));
+    }
+
+    [Fact]
+    public void SustainedAbove_ShouldRespectFiveMinuteCooldown()
+    {
+        var rule = CreateRule(
+            "SustainedAbove",
+            new Dictionary<string, decimal>
+            {
+                ["threshold"] = 80,
+                ["durationSeconds"] = 30
+            });
+
+        var readings = new[]
+        {
+            // First episode: trigger at second 30.
+            CreateReading(0, 85, 1),
+            CreateReading(30, 90, 2),
+            CreateReading(40, 70, 3),
+
+            // Second episode: trigger at second 210.
+            // It is inside the five-minute cooldown.
+            CreateReading(180, 85, 4),
+            CreateReading(210, 90, 5),
+            CreateReading(220, 70, 6)
+        };
+
+        var result = CreateEngine().Evaluate(
+            readings,
+            [rule],
+            BaseTime.AddMinutes(10));
+
+        Assert.Single(result.Alerts);
+
+        // Both sustained episodes violate the rule,
+        // even though only one alert is emitted.
+        Assert.Equal(
+            4,
+            result.Classifications.Count(x => !x.IsAcceptable));
+    }
+
+    [Fact]
+    public void SustainedAbove_ShouldCreateNewAlertAfterCooldown()
+    {
+        var rule = CreateRule(
+            "SustainedAbove",
+            new Dictionary<string, decimal>
+            {
+                ["threshold"] = 80,
+                ["durationSeconds"] = 30
+            });
+
+        var readings = new[]
+        {
+            CreateReading(0, 85, 1),
+            CreateReading(30, 90, 2),
+            CreateReading(40, 70, 3),
+
+            // More than five minutes after the first trigger.
+            CreateReading(360, 85, 4),
+            CreateReading(390, 95, 5),
+            CreateReading(400, 70, 6)
+        };
+
+        var result = CreateEngine().Evaluate(
+            readings,
+            [rule],
+            BaseTime.AddMinutes(10));
+
+        Assert.Equal(2, result.Alerts.Count);
+
+        Assert.Equal(
+            BaseTime,
+            result.Alerts[0].StartTsUtc);
+
+        Assert.Equal(
+            BaseTime.AddSeconds(360),
+            result.Alerts[1].StartTsUtc);
+    }
+}

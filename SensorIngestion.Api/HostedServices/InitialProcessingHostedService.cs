@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using SensorIngestion.Application.Processing;
@@ -58,6 +58,7 @@ public sealed class InitialProcessingHostedService : IHostedService
             Parsed readings: {ParsedReadings}
             Unique readings: {UniqueReadings}
             Stored readings: {StoredReadings}
+            Newly inserted readings: {NewReadingsInserted}
             Duplicates removed: {Duplicates}
             Invalid records: {Invalid}
             Rules loaded: {Rules}
@@ -72,6 +73,7 @@ public sealed class InitialProcessingHostedService : IHostedService
             report.ParsedReadings,
             report.UniqueReadingsProcessed,
             report.StoredReadings,
+            report.NewReadingsInserted,
             report.DuplicatesRemoved,
             report.InvalidRecordsRejected,
             report.RulesLoaded,

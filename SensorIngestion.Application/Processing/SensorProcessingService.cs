@@ -1,4 +1,4 @@
-﻿using SensorIngestion.Application.Abstractions;
+using SensorIngestion.Application.Abstractions;
 using SensorIngestion.Application.Ingestion;
 using SensorIngestion.Application.Models;
 using SensorIngestion.Application.Rules;
@@ -57,7 +57,8 @@ public sealed class SensorProcessingService
             TotalLinesRead = ingestion.TotalLinesRead,
             ParsedReadings = ingestion.ParsedReadings,
             UniqueReadingsProcessed = ingestion.Readings.Count,
-            StoredReadings = persistence.ReadingsInserted,
+            StoredReadings = ingestion.Readings.Count,
+            NewReadingsInserted = persistence.ReadingsInserted,
             DuplicatesRemoved = ingestion.DuplicateReadings,
             InvalidRecordsRejected = ingestion.InvalidRecordsCount,
             RulesLoaded = rules.Count,
